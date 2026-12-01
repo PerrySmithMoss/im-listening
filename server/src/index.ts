@@ -58,7 +58,7 @@ async function main() {
     }));
     app.get("/", (_req, res) => res.json({ status: "ok" }));
     const revision = process.env.APP_REVISION;
-    app.get("/healthz", async (_req, res) => {
+    app.get("/healthz", limitRequests(redis, "healthz", 60), async (_req, res) => {
       res.set("Cache-Control", "no-store");
       try {
         await Promise.all([
