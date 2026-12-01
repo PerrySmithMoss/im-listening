@@ -145,7 +145,8 @@ the matching API release and database migrations before promoting the frontend.
 
 ### Scheduled repository maintenance
 
-GitHub Actions and the Mac run `sh scripts/maintenance-check.sh` against the
+The worker uses manual merges for this app. GitHub Actions and the Mac run
+`sh scripts/maintenance-check.sh` against the
 exact PR head. CI supplies the Compose PostgreSQL and Redis fixtures. The Mac
 uses the same command with `--standalone` in an unprivileged worker image that
 contains both datastores. The checks audit both lockfiles, build and start both
@@ -157,3 +158,9 @@ the hosted smoke verifies the immutable web host, public alias, and API. The
 published status identifies both deployment records and their successful
 status IDs. For a same-SHA API redeploy without a new Vercel event, dispatch
 the Production smoke workflow from `master` to refresh the paired evidence.
+
+For rollback images built before the revision header was introduced, the
+existing release broker still verifies the approved digest and the workflow
+checks HTTP health. Current images must report the requested rollback SHA.
+The worker verifies paired production only when both running components
+report the expected revision.

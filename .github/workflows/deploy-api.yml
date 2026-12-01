@@ -119,9 +119,12 @@ jobs:
           trap 'rm -f -- "$headers"' EXIT
           curl --fail --silent --show-error --retry 8 --retry-all-errors --max-time 10 \
             --dump-header "$headers" https://im-listening-api.perrysmithmoss.com/healthz | jq -e '.status == "ok"'
-          if [[ -z "$ROLLBACK_REVISION" ]]; then
-            served=$(awk 'tolower($1) == "x-app-revision:" { sub(/\r$/, "", $2); print $2 }' "$headers" | tail -1)
-            [[ "$served" == "$GITHUB_SHA" ]]
+          served=$(awk 'tolower($1) == "x-app-revision:" { sub(/\r$/, "", $2); print $2 }' "$headers" | tail -1)
+          expected="${ROLLBACK_REVISION:-$GITHUB_SHA}"
+          if [[ -n "$served" || -z "$ROLLBACK_REVISION" ]]; then
+            [[ "$served" == "$expected" ]] || { echo '::error::The API serves an unexpected revision.'; exit 1; }
+          else
+            echo '::notice::Legacy rollback image has no revision header. The release broker verified the requested digest.'
           fi
 
   report-production-status:
