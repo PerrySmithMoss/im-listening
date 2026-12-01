@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
+      actions: read
       deployments: read
       statuses: write
     outputs:
@@ -50,10 +51,28 @@ jobs:
           api_id=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=VPS%20Production&per_page=1" --jq '.[0].id')
           [[ "$api_id" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/deployments/$api_id" |
-            jq -e --arg sha "$sha" '.sha == $sha and .environment == "VPS Production" and .creator.login == "PerrySmithMoss"' >/dev/null
-          api_status=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$api_id/statuses?per_page=1" |
-            jq -er '.[0] | select(.state == "success" and .environment == "VPS Production" and .creator.login == "PerrySmithMoss") | .id')
+            jq -e --arg sha "$sha" '.sha == $sha and .environment == "VPS Production"' >/dev/null
+          api_record=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$api_id/statuses?per_page=1" |
+            jq -ce '.[0] | select(.state == "success" and .environment == "VPS Production")')
+          api_status=$(jq -er '.id' <<< "$api_record")
           [[ "$api_status" =~ ^[0-9]+$ ]]
+          job_url=$(jq -er '.log_url' <<< "$api_record")
+          run_prefix="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/"
+          [[ "$job_url" == "$run_prefix"* ]]
+          coordinates=${job_url#"$run_prefix"}
+          [[ "$coordinates" =~ ^([1-9][0-9]*)/job/([1-9][0-9]*)$ ]]
+          api_run=${BASH_REMATCH[1]}
+          api_job=${BASH_REMATCH[2]}
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$api_run" |
+            jq -e --arg sha "$sha" '
+              .head_sha == $sha and .head_branch == "master" and .path == ".github/workflows/deploy-api.yml" and
+              (.event == "push" or .event == "workflow_dispatch")
+            ' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$api_job" |
+            jq -e --arg sha "$sha" --argjson run "$api_run" '
+              .run_id == $run and .head_sha == $sha and .name == "deploy" and
+              .status == "completed" and .conclusion == "success"
+            ' >/dev/null
           context="maintenance/production-smoke/$id/$status_id/$api_id/$api_status"
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$sha" \
             -f context="$context" -f state=pending \

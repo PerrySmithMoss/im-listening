@@ -156,7 +156,8 @@ Production stamps the API build SHA and Vercel's immutable hostname and commit
 into the responses for `/healthz` and `/login`. After Vercel promotes a release,
 the hosted smoke verifies the immutable web host, public alias, and API. The
 published status identifies both deployment records and their successful
-status IDs. For a same-SHA API redeploy without a new Vercel event, dispatch
+status IDs. A successful `deploy` job in `deploy-api.yml` supplies the API
+deployment provenance for the same SHA. For a same-SHA API redeploy without a new Vercel event, dispatch
 the Production smoke workflow from `master` to refresh the paired evidence.
 
 For rollback images built before the revision header was introduced, the
