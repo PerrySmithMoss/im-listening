@@ -57,6 +57,7 @@ async function main() {
       strictTransportSecurity: config.production,
     }));
     app.get("/", (_req, res) => res.json({ status: "ok" }));
+    const revision = process.env.APP_REVISION;
     app.get("/healthz", async (_req, res) => {
       res.set("Cache-Control", "no-store");
       try {
@@ -64,6 +65,7 @@ async function main() {
           prisma.$queryRaw`SELECT 1`,
           redis.withAbortSignal(AbortSignal.timeout(3000)).ping(),
         ]);
+        if (revision && /^[a-f0-9]{40}$/.test(revision)) res.set("X-App-Revision", revision);
         res.json({ status: "ok" });
       } catch {
         res.status(503).json({ status: "unavailable" });
