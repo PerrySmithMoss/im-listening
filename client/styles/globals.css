@@ -140,11 +140,10 @@ body {
 .auth-form { display: grid; gap: .9rem; }
 .auth-form .submit { inline-size: 100%; }
 .auth-identity { display: grid; gap: .75rem; }
-.auth-art { display: none; }
-@media (width >= 56rem) {
+@media (width >= 64rem) {
   .auth-layout--illustrated { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); gap: clamp(2rem, 5vw, 4rem); align-items: start; }
-  .auth-art { display: block; inline-size: 100%; aspect-ratio: 1; background: center / contain no-repeat url("/assets/register-hero_image.svg"); }
-  .auth-panel { inline-size: 100%; }
+  .auth-layout--illustrated::before { content: ""; aspect-ratio: 1; background: center / contain no-repeat url("/assets/register-hero_image.svg"); }
+  .auth-layout--illustrated > .auth-panel { inline-size: 100%; }
 }
 
 .hero { display: grid; gap: 1rem; align-items: center; padding-block: clamp(1.5rem, 5vw, 3.25rem); border-block-end: 1px solid var(--line); }

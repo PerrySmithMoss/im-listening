@@ -9,7 +9,6 @@ export function AuthShell({ title, intro, illustrated, children }: {
 }) {
   return (
     <main id="main-content" tabIndex={-1} className={`page-width auth-layout${illustrated ? " auth-layout--illustrated" : ""}`}>
-      {illustrated && <div aria-hidden="true" className="auth-art" />}
       <div className="auth-panel">
         <div className="auth-heading">
           <h1 className="page-title">{title}</h1>
