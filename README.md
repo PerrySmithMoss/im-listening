@@ -142,3 +142,18 @@ the matching API release and database migrations before promoting the frontend.
 
 </div>
 
+
+### Scheduled repository maintenance
+
+GitHub Actions and the Mac run `sh scripts/maintenance-check.sh` against the
+exact PR head. CI supplies the Compose PostgreSQL and Redis fixtures. The Mac
+uses the same command with `--standalone` in an unprivileged worker image that
+contains both datastores. The checks audit both lockfiles, build and start both
+apps, and verify the public login and API health routes with fixture metadata.
+
+Production stamps the API build SHA and Vercel's immutable hostname and commit
+into the responses for `/healthz` and `/login`. After Vercel promotes a release,
+the hosted smoke verifies the immutable web host, public alias, and API. The
+published status identifies both deployment records and their successful
+status IDs. For a same-SHA API redeploy without a new Vercel event, dispatch
+the Production smoke workflow from `master` to refresh the paired evidence.

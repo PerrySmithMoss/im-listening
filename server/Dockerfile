@@ -13,7 +13,8 @@ COPY utils ./utils
 RUN npm run build && npm prune --omit=dev
 
 FROM base
-ENV NODE_ENV=production
+ARG APP_REVISION
+ENV NODE_ENV=production APP_REVISION=$APP_REVISION
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma

@@ -14,7 +14,19 @@ module.exports = {
     ];
   },
   async headers() {
-    return [{
+    const revision = process.env.VERCEL_GIT_COMMIT_SHA;
+    const deployment = process.env.VERCEL_URL;
+    const releaseHeaders = revision && /^[a-f0-9]{40}$/.test(revision) &&
+      deployment && /^[a-z0-9-]+\.vercel\.app$/.test(deployment)
+      ? [{
+          source: "/login",
+          headers: [
+            { key: "X-App-Revision", value: revision },
+            { key: "X-App-Deployment", value: deployment },
+          ],
+        }]
+      : [];
+    return [...releaseHeaders, {
       source: "/api/auth/google/:path*",
       headers: [{ key: "Cache-Control", value: "no-store" }],
     }, {

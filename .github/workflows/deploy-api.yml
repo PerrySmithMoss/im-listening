@@ -49,6 +49,7 @@ jobs:
           context: ./server
           platforms: linux/amd64
           push: true
+          build-args: APP_REVISION=${{ github.sha }}
           tags: ghcr.io/perrysmithmoss/im-listening-api:${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
@@ -110,10 +111,18 @@ jobs:
             -o GlobalKnownHostsFile=/dev/null "im-listening-release@$VPS_HOST" \
             "release $digest $revision"
       - name: Verify public HTTPS health
+        env:
+          ROLLBACK_REVISION: ${{ inputs.rollback_revision }}
         run: |
           set -euo pipefail
+          headers=$(mktemp)
+          trap 'rm -f -- "$headers"' EXIT
           curl --fail --silent --show-error --retry 8 --retry-all-errors --max-time 10 \
-            https://im-listening-api.perrysmithmoss.com/healthz | jq -e '.status == "ok"'
+            --dump-header "$headers" https://im-listening-api.perrysmithmoss.com/healthz | jq -e '.status == "ok"'
+          if [[ -z "$ROLLBACK_REVISION" ]]; then
+            served=$(awk 'tolower($1) == "x-app-revision:" { sub(/\r$/, "", $2); print $2 }' "$headers" | tail -1)
+            [[ "$served" == "$GITHUB_SHA" ]]
+          fi
 
   report-production-status:
     needs: deploy
