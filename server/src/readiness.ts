@@ -16,11 +16,12 @@ export function watchReadiness(checks: readonly (() => Promise<unknown>)[]) {
     pending = false;
   }
 
+  const initialSample = sample();
   const timer = setInterval(() => { void sample(); }, sampleIntervalMs);
   timer.unref();
-  void sample();
 
   return {
+    initialSample,
     isReady: () => !stopped && healthy && Date.now() - checkedAt < maxSampleAgeMs,
     stop() {
       stopped = true;

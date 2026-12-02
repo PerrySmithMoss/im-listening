@@ -173,6 +173,7 @@ async function main() {
       () => redis.withAbortSignal(AbortSignal.timeout(3000)).ping(),
     ]);
     httpServer.once("close", readiness.stop);
+    await readiness.initialSample;
     await new Promise<void>((resolve, reject) => {
       httpServer.once("error", reject);
       httpServer.listen(config.port, config.host, resolve);

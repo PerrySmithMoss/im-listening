@@ -8,14 +8,21 @@ const { watchReadiness } = readinessModule;
 
 test("readiness reads reuse the scheduled sample through an outage and recovery", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setInterval"] });
-  const database = t.mock.fn(async () => {});
+  const initialQuery = Promise.withResolvers();
+  const database = t.mock.fn(() => initialQuery.promise);
   let redisAvailable = true;
   const redis = t.mock.fn(async () => {
     if (!redisAvailable) throw new Error("unavailable");
   });
   const readiness = watchReadiness([database, redis]);
   assert.equal(readiness.isReady(), false);
+  const initialFinished = t.mock.fn();
+  void readiness.initialSample.then(initialFinished);
   await setImmediate();
+  assert.equal(initialFinished.mock.callCount(), 0);
+  initialQuery.resolve();
+  await readiness.initialSample;
+  assert.equal(initialFinished.mock.callCount(), 1);
 
   for (let request = 0; request < 100; request++) {
     assert.equal(readiness.isReady(), true);
@@ -44,7 +51,7 @@ test("expired readiness fails closed while a sample is outstanding", async (t) =
   const blocked = Promise.withResolvers();
   const database = t.mock.fn(async () => {});
   const readiness = watchReadiness([database]);
-  await setImmediate();
+  await readiness.initialSample;
   assert.equal(readiness.isReady(), true);
   database.mock.mockImplementation(() => blocked.promise);
 
