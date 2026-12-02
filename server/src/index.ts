@@ -101,7 +101,7 @@ async function main() {
       store: new RedisStore({
         client: redis, prefix: sessionPrefix, ttl: () => idleSessionMs / 1000,
       }),
-      cookie: { ...config.cookie, maxAge: absoluteSessionMs },
+      cookie: { ...config.cookie, secure: config.production ? true : config.cookie.secure, maxAge: absoluteSessionMs },
       saveUninitialized: false,
       secret: config.secret,
       resave: false,
