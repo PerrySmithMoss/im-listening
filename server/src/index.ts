@@ -19,6 +19,7 @@ import { absoluteSessionMs, regenerateSession, idleSessionMs, requireWriteOrigin
 import { ConfigError, loadConfig } from "./config";
 import { PrismaClient } from "./generated/prisma/client";
 import { createAuthLimiter, limitRequests } from "./middleware/rateLimits";
+import { watchReadiness } from "./readiness";
 import { createSchema } from "./schema";
 import { spotifyRouter } from "./spotify";
 import type { PrismaContext } from "./types/PrismaContext";
@@ -42,6 +43,7 @@ async function main() {
     },
   });
   redis.on("error", () => console.error("Redis connection error"));
+  let readiness: ReturnType<typeof watchReadiness> | undefined;
 
   try {
     await Promise.all([redis.connect(), prisma.$connect()]);
@@ -58,18 +60,14 @@ async function main() {
     }));
     app.get("/", (_req, res) => res.json({ status: "ok" }));
     const revision = process.env.APP_REVISION;
-    app.get("/healthz", limitRequests(redis, "healthz", 60), async (_req, res) => {
+    app.get("/healthz", (_req, res) => {
       res.set("Cache-Control", "no-store");
-      try {
-        await Promise.all([
-          prisma.$queryRaw`SELECT 1`,
-          redis.withAbortSignal(AbortSignal.timeout(3000)).ping(),
-        ]);
-        if (revision && /^[a-f0-9]{40}$/.test(revision)) res.set("X-App-Revision", revision);
-        res.json({ status: "ok" });
-      } catch {
+      if (!readiness?.isReady()) {
         res.status(503).json({ status: "unavailable" });
+        return;
       }
+      if (revision && /^[a-f0-9]{40}$/.test(revision)) res.set("X-App-Revision", revision);
+      res.json({ status: "ok" });
     });
     app.use("/images", express.static(resolve(__dirname, "../../public/images"), { index: false }));
 
@@ -170,6 +168,11 @@ async function main() {
     };
     app.use(errorHandler);
 
+    readiness = watchReadiness([
+      () => prisma.$queryRaw`SELECT 1`,
+      () => redis.withAbortSignal(AbortSignal.timeout(3000)).ping(),
+    ]);
+    httpServer.once("close", readiness.stop);
     await new Promise<void>((resolve, reject) => {
       httpServer.once("error", reject);
       httpServer.listen(config.port, config.host, resolve);
@@ -186,6 +189,7 @@ async function main() {
       process.once(signal, () => { void shutdown().catch(() => { process.exitCode = 1; }); });
     }
   } catch (error) {
+    readiness?.stop();
     if (redis.isOpen) redis.destroy();
     await prisma.$disconnect();
     throw error;
