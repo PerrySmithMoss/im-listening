@@ -11,7 +11,6 @@ import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
 import session from "express-session";
 import helmet from "helmet";
-import { createClient, type RedisModules, type RedisFunctions, type RedisScripts, type RespVersions, type TypeMapping } from "redis";
 import { generateSessionId } from "./auth/googleCompletion";
 import { authenticateGoogleProxy } from "./auth/googleProxy";
 import { googleRoutes } from "./auth/googleRoutes";
@@ -20,6 +19,7 @@ import { ConfigError, loadConfig } from "./config";
 import { PrismaClient } from "./generated/prisma/client";
 import { createAuthLimiter, limitRequests } from "./middleware/rateLimits";
 import { watchReadiness } from "./readiness";
+import { createRedisClient } from "./redis";
 import { createSchema } from "./schema";
 import { spotifyRouter } from "./spotify";
 import type { PrismaContext } from "./types/PrismaContext";
@@ -34,14 +34,7 @@ async function main() {
     query_timeout: 5000,
     ...(databaseCa && { ssl: { ca: readFileSync(databaseCa) } }),
   }) });
-  const redis = createClient<RedisModules, RedisFunctions, RedisScripts, RespVersions, TypeMapping>({
-    url: config.redisUrl,
-    disableOfflineQueue: true,
-    socket: {
-      connectTimeout: 5000,
-      reconnectStrategy: (retries) => retries < 5 ? Math.min(100 * 2 ** retries, 2000) : false,
-    },
-  });
+  const redis = createRedisClient(config.redisUrl);
   redis.on("error", () => console.error("Redis connection error"));
   let readiness: ReturnType<typeof watchReadiness> | undefined;
 
