@@ -51,4 +51,5 @@ npm run gen --prefix client
 diff -r "$scratch/generated" client/graphql/generated
 npm run lint --prefix client
 npm run build --prefix client
+node --test client/tests/returnPath.test.mjs
 node --test scripts/production-smoke.test.mjs scripts/local-smoke.test.mjs
