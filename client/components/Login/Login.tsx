@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { AuthShell, Field, focusFirstError } from "../Auth/Auth";
 import { GoogleContinue } from "../GoogleAuth/GoogleAuth";
 import { LoginUserDocument } from "../../graphql/generated/graphql";
-import { authHref, returnPath } from "../../lib/returnPath";
+import { authHref, authReturnHref } from "../../lib/returnPath";
 import { toErrorMap } from "../../utils/toErrorMap";
 
 export function Login() {
@@ -29,7 +29,7 @@ export function Login() {
         focusFirstError(form, fields);
       } else if (data?.loginUser.user) {
         await apollo.resetStore();
-        await router.replace(returnPath(router.query.next));
+        await router.replace(authReturnHref(router.query.next));
       } else {
         setRequestError("Could not log in. Please try again.");
       }

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState, type FormEvent } from "react";
 import { RegisterUserDocument } from "../../graphql/generated/graphql";
-import { authHref, returnPath } from "../../lib/returnPath";
+import { authHref, authReturnHref } from "../../lib/returnPath";
 import { toErrorMap } from "../../utils/toErrorMap";
 import { AuthShell, Field, RegistrationFields, RegistrationLegal, focusFirstError, passwordHint } from "../Auth/Auth";
 import { GoogleContinue } from "../GoogleAuth/GoogleAuth";
@@ -33,7 +33,7 @@ export function SignUp() {
         focusFirstError(form, fields);
       } else if (data?.registerUser.user) {
         await apollo.resetStore();
-        await router.replace(returnPath(router.query.next));
+        await router.replace(authReturnHref(router.query.next));
       } else {
         setRequestError("Could not create your account. Please try again.");
       }

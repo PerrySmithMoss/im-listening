@@ -163,6 +163,29 @@ test("registration, login, posts, password reset and logout work with PostgreSQL
   const account = await prisma.user.findUnique({ where: { email: email.toUpperCase() }, select: { id: true } });
   assert.equal(account?.id, Number(registered.user.id));
   assert.ok(alice.cookie.startsWith("im-listening="));
+  await t.test("GraphQL accepts anonymous rendering and requires the web origin and JSON for sessions", async () => {
+    const query = "{ getCurrentUser { id } }";
+    const request = (headers) => fetch(api + "/graphql", {
+      method: "POST",
+      headers: { "x-forwarded-for": clientIp, ...headers },
+      body: JSON.stringify({ query }),
+    });
+    const anonymous = await request({ "content-type": "application/json" });
+    assert.equal(anonymous.status, 200);
+    assert.deepEqual(await anonymous.json(), { data: { getCurrentUser: null } });
+    assert.equal((await alice.query(query)).getCurrentUser.id, registered.user.id);
+
+    const blockedRequests = [
+      { "content-type": "application/json" },
+      { "content-type": "application/json", origin: "http://localhost:3101" },
+      { "content-type": "text/plain", origin },
+    ];
+    for (const headers of blockedRequests) {
+      const blocked = await request({ ...headers, cookie: alice.cookie });
+      assert.equal(blocked.status, 403, JSON.stringify(headers));
+      assert.equal(blocked.headers.has("set-cookie"), false);
+    }
+  });
   assert.equal((await bob.query(register, { name: `second-${name}`, email: otherEmail, password })).registerUser.user.email, otherEmail);
   assert.equal((await visitor.query("{ getCurrentUser { id } }")).getCurrentUser, null);
 
