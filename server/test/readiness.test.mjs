@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
-import { setImmediate } from "node:timers/promises";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 
 import readinessModule from "../dist/src/readiness.js";
+import redisModule from "../dist/src/redis.js";
 
 const { watchReadiness } = readinessModule;
+const { createRedisClient } = redisModule;
 
 test("readiness reads reuse the scheduled sample through an outage and recovery", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setInterval"] });
@@ -62,4 +66,39 @@ test("expired readiness fails closed while a sample is outstanding", async (t) =
   await setImmediate();
   assert.equal(readiness.isReady(), true);
   readiness.stop();
+});
+
+test("readiness recovers when Redis reconnects after a missed reply", { timeout: 25_000 }, async (t) => {
+  let respond = false;
+  let redis;
+  let readiness;
+  const fixture = createServer((socket) => {
+    socket.on("data", () => {
+      if (respond) socket.write("+PONG\r\n");
+    });
+  });
+  fixture.listen(0, "127.0.0.1");
+  await once(fixture, "listening");
+  t.after(async () => {
+    readiness?.stop();
+    if (redis?.isOpen) redis.destroy();
+    await new Promise((resolve) => fixture.close(resolve));
+  });
+
+  // The fixture only handles PING, so skip the client's protocol and metadata handshake.
+  redis = createRedisClient(`redis://127.0.0.1:${fixture.address().port}`).duplicate({
+    disableClientInfo: true,
+    maintNotifications: "disabled",
+    RESP: 2,
+  });
+  redis.on("error", () => {});
+  await redis.connect();
+
+  readiness = watchReadiness([() => redis.withAbortSignal(AbortSignal.timeout(3000)).ping()]);
+  await readiness.initialSample;
+  assert.equal(readiness.isReady(), false);
+
+  respond = true;
+  for (let attempt = 0; !readiness.isReady() && attempt < 80; attempt++) await delay(100);
+  assert.equal(readiness.isReady(), true);
 });
