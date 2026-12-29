@@ -58,10 +58,10 @@ services:
       resources:
         limits: {memory: 384M, cpus: "0.75", pids: 128}
       restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 5
-        window: 90s
+        # An unhealthy task can exit cleanly on SIGTERM. Keep replacing it
+        # even if successive starts fail while a dependency is unavailable.
+        condition: any
+        delay: 10s
       update_config:
         order: start-first
         failure_action: rollback
