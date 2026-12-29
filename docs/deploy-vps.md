@@ -21,6 +21,40 @@ service was removed after existing-browser-session, password authentication,
 HTTP rate limiting and cross-application ACL checks passed. The original data
 volume and private rollback resources are retained by infrastructure operations.
 
+## Recover from a shared service restart
+
+During the [29 December infrastructure rollout](https://github.com/PerrySmithMoss/perry-infra/actions/runs/52545162746/job/162627366067),
+the API returned 503 and then Traefik returned 404. Swarm showed a completed
+task and zero of one replicas. Restarting the same digest restored service.
+The original task logs were unavailable after recovery. In local tests, a
+ten-second Redis outage exhausted the old retry limit and left readiness at
+503 after Redis returned. Swarm stopped replacing the unhealthy task when
+its SIGTERM handler exited successfully under the old on-failure policy.
+
+The API now keeps reconnecting after its first successful Redis connection.
+It rejects offline commands and keeps reporting unavailable while dependency
+checks fail. Startup still has a finite Redis retry budget. Swarm replaces
+exited tasks after ten seconds, including clean exits, without a retry cap.
+Investigate repeated restarts even if the service eventually recovers.
+
+The normal release updates only the image. To activate the restart policy,
+schedule an administrator change outside any API release. Save the previous
+policy and image digest. Apply the reviewed restart settings from
+`docker-stack.yaml` while preserving the running digest, Spotify override,
+networks, secrets and other service settings. Expect a task replacement.
+Confirm the only service spec change is the restart policy, verify one
+healthy replica and check the revision returned by `/healthz`. Then run
+`sudo /usr/local/libexec/portfolio-release record im-listening` as administrator.
+If verification fails, restore the previous policy and digest and verify
+health before resuming releases.
+
+For a recovery drill, use a disposable stack. Interrupt Redis for ten
+seconds, restore it and confirm readiness returns to 200 without replacing
+the process. Then hold a dependency down through the health check retries,
+restore it and confirm Swarm returns to 1/1 without manual scaling. Check
+login and existing sessions after recovery. Never interrupt shared
+production dependencies to run this drill.
+
 ## Provision PostgreSQL and Swarm secrets
 
 From the VPS administrator SSH session, run these SQL commands as the shared
