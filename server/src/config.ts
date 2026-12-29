@@ -84,6 +84,7 @@ export function loadConfig() {
     clientOrigin: clientUrl.origin,
     port: integer("PORT", 5050, 1, 65535),
     host: process.env.HOST ?? (production ? "0.0.0.0" : "127.0.0.1"),
+    routeDrainSeconds: integer("ROUTE_DRAIN_SECONDS", 0, 0, 20),
     trustProxyHops: integer("TRUST_PROXY_HOPS", 0, 0, 10),
     secret,
     cookieName: production ? "__Host-im-listening" : "im-listening",

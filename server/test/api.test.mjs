@@ -88,7 +88,7 @@ test("only the private account type has an email field", async () => {
 test("registration, login, posts, password reset and logout work with PostgreSQL", { timeout: 30_000 }, async (t) => {
   const env = {
     ...process.env, HOST: "127.0.0.1", PORT: "5051", NODE_ENV: "test", CLIENT_ORIGIN: origin, TRUST_PROXY_HOPS: "1",
-    GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "",
+    GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", ROUTE_DRAIN_SECONDS: "2",
   };
   const database = new URL(env.DATABASE_URL);
   const redis = new URL(env.REDIS_URL);
@@ -141,7 +141,7 @@ test("registration, login, posts, password reset and logout work with PostgreSQL
   const duplicateNameEmail = `duplicate-${email}`;
   const genre = `genre-${id}`;
   t.after(async () => {
-    child.kill();
+    if (child.exitCode === null) child.kill("SIGKILL");
     await exited;
     try {
       await prisma.user.deleteMany({ where: { email: { in: [email, otherEmail, duplicateNameEmail] } } });
@@ -247,4 +247,16 @@ test("registration, login, posts, password reset and logout work with PostgreSQL
   assert.equal((await visitor.query("mutation { logoutUser }")).logoutUser, true);
   assert.equal((await visitor.query("{ getCurrentUser { id } }")).getCurrentUser, null);
   assert.equal((await visitor.query(login, { email, password: resetPassword })).loginUser.user.id, registered.user.id);
+
+  await t.test("SIGTERM serves stale routes until the drain delay expires, then exits cleanly", async () => {
+    const started = performance.now();
+    child.kill("SIGTERM");
+    await waitFor(() => serverOutput.includes("Waiting for route removal"));
+    child.kill("SIGTERM");
+    const health = await fetch(api + "/healthz", { headers: { connection: "close" } });
+    assert.equal(health.status, 200);
+    assert.equal((await visitor.query("{ getCurrentUser { id } }")).getCurrentUser.id, registered.user.id);
+    assert.deepEqual(await exited, [0, null]);
+    assert.ok(performance.now() - started >= 1950);
+  });
 });

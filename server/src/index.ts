@@ -21,6 +21,7 @@ import { createAuthLimiter, limitRequests } from "./middleware/rateLimits";
 import { watchReadiness } from "./readiness";
 import { createRedisClient } from "./redis";
 import { createSchema } from "./schema";
+import { onShutdown } from "./shutdown";
 import { spotifyRouter } from "./spotify";
 import type { PrismaContext } from "./types/PrismaContext";
 import { createMailer } from "../utils/sendEmail";
@@ -172,16 +173,13 @@ async function main() {
       httpServer.listen(config.port, config.host, resolve);
     });
     console.log(`API listening on ${config.host}:${config.port}`);
-    const shutdown = async () => {
+    onShutdown(config.routeDrainSeconds, async () => {
       try {
         await apollo.stop();
       } finally {
         await Promise.allSettled([redis.close(), prisma.$disconnect()]);
       }
-    };
-    for (const signal of ["SIGINT", "SIGTERM"] as const) {
-      process.once(signal, () => { void shutdown().catch(() => { process.exitCode = 1; }); });
-    }
+    });
   } catch (error) {
     readiness?.stop();
     if (redis.isOpen) redis.destroy();
