@@ -3,7 +3,10 @@ version: "3.9"
 services:
   api:
     image: ${API_IMAGE:?set API_IMAGE to the GHCR image by digest}
+    # Allow 20s for route removal, 10s for Apollo draining and 10s for cleanup.
+    stop_grace_period: 40s
     environment:
+      ROUTE_DRAIN_SECONDS: "20"
       CLIENT_ORIGIN: https://im-listening.vercel.app
       TRUST_PROXY_HOPS: "1"
       DATABASE_URL_FILE: /run/secrets/database_url

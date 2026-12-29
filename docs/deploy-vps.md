@@ -21,6 +21,33 @@ service was removed after existing-browser-session, password authentication,
 HTTP rate limiting and cross-application ACL checks passed. The original data
 volume and private rollback resources are retained by infrastructure operations.
 
+## Keep the outgoing task available during a rollout
+
+Swarm starts the replacement first. Traefik polls Swarm every 15 seconds
+and can still route to the outgoing task after it receives SIGTERM. Closing
+HTTP immediately can cause a gateway error even when the new task is healthy.
+
+The stack sets `ROUTE_DRAIN_SECONDS=20` to cover a poll plus five seconds
+of margin. The outgoing task continues serving requests and sampling actual
+dependency health. Apollo then drains HTTP before Redis and Prisma close.
+The 40-second stop grace period leaves ten seconds for Apollo and ten for
+cleanup. Revisit both settings if the proxy polling interval increases.
+Outside the stack the delay defaults to zero.
+
+An image-only deployment leaves the delay disabled on the existing service.
+After the new image is healthy, schedule a separate administrator update.
+Save the current spec and digest. Apply only `ROUTE_DRAIN_SECONDS=20` and
+`stop_grace_period: 40s` together, preserving all other settings. The old
+task lacks the delay during this first transition. Check for one healthy
+replica, the unchanged digest and revision, and only those two spec changes
+before running `sudo /usr/local/libexec/portfolio-release record im-listening`.
+Restore the saved settings if verification fails.
+
+To test in a disposable Swarm, probe `/healthz` through Traefik several
+times per second during repeated start-first updates. Verify requests move
+to the new revision without timeouts or non-200 responses and each outgoing
+task exits cleanly. Include an update just after a provider poll.
+
 ## Recover from a shared service restart
 
 During the [29 December infrastructure rollout](https://github.com/PerrySmithMoss/perry-infra/actions/runs/52545162746/job/162627366067),
