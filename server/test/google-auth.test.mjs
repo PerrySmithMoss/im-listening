@@ -170,6 +170,8 @@ function browser(initialCookie = "") {
       const response = await this.request(receipt, { requestOrigin: "" });
       assert.equal(response.status, 303);
       assert.equal(response.headers.get("cache-control"), "no-store");
+      // Express can send redirect headers before the final session write completes.
+      await response.arrayBuffer();
       return response;
     },
     async graphql(query, variables) {
@@ -516,9 +518,9 @@ test("Google OIDC integration with real PostgreSQL, Redis and an isolated provid
     saved.authenticatedAt -= 7 * 24 * 3600 * 1000;
     await redis.set(sessionKey, JSON.stringify(saved), { expiration: { type: "EX", value: 60 } });
     assert.equal(await b.user(), null);
-    await authorize(b);
+    assert.equal((await authorize(b)).headers.get("location"), "/");
     const nextId = decodeURIComponent(b.cookie.split("=")[1]).slice(2).split(".")[0];
-    await redis.expire("im-listening:sess:" + nextId, 0);
+    assert.equal(await redis.expire("im-listening:sess:" + nextId, 0), 1);
     assert.equal(await b.user(), null);
   });
   assert.doesNotMatch(logs, /unused-test-access-token|mock-secret|@gmail\.com|code_verifier|access_denied/);
